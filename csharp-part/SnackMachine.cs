@@ -1,14 +1,19 @@
-using System;
 
 namespace CoffeeVendingNetwork
 {
     public class SnackMachine : BaseMachine
     {
-        public SnackMachine(string id) : base(id) { }
+        public int Slots { get; }
 
-        // Скрываем метод (раннее связывание)
+        public SnackMachine(string id, string location, int slots, int inventoryNumber = 0)
+            : base(id, location, inventoryNumber)
+        {
+            Slots = slots;
+        }
+
         public new string GetCategory() => "Снековый автомат";
 
-        public override string Describe() => $"SnackMachine {Id}";
+        public override string Describe()
+            => $"SNACK MACHINE -> ID: {Id}, slots: {Slots}";
     }
 }
