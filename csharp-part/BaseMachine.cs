@@ -5,20 +5,23 @@ namespace CoffeeVendingNetwork
     public abstract class BaseMachine : IComparable<BaseMachine>
     {
         public string Id { get; }
+        public string Location { get; }
+        public int InventoryNumber { get; }
 
-        protected BaseMachine(string id)
+        protected BaseMachine(string id, string location = "", int inventoryNumber = 0)
         {
             Id = id;
+            Location = location;
+            InventoryNumber = inventoryNumber;
         }
 
-        // НЕВИРТУАЛЬНЫЙ метод (для раннего связывания)
         public string GetCategory() => "Базовая машина";
 
-        // Виртуальный метод (позднее связывание)
         public virtual string Describe() => $"Автомат {Id}";
 
-        // Реализация стандартного интерфейса IComparable (сортировка по Id)
-        // Добавлен '?' чтобы убрать предупреждение о null
+        // В C# аналог operator<< — переопределение ToString()
+        public override string ToString() => Describe();
+
         public int CompareTo(BaseMachine? other)
         {
             return string.Compare(Id, other?.Id, StringComparison.Ordinal);
