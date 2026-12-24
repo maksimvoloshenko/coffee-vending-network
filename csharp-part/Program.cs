@@ -1,96 +1,193 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Numerics;
 
 namespace CoffeeVendingNetwork
 {
+    public record OrderRecord(string Customer, string MachineId, int OverdueDays, bool Completed);
+
+    public abstract record Payment;
+    public record Cash(Money Amount) : Payment;
+    public record Card(Money Amount, string LastDigits) : Payment;
+    public record Waiver(string Reason) : Payment;
+
+    public class FineCalculator
+    {
+        private Func<OrderRecord, Money> _rule;
+
+        public FineCalculator(Func<OrderRecord, Money> rule)
+        {
+            _rule = rule;
+        }
+
+        public void SetRule(Func<OrderRecord, Money> rule) => _rule = rule;
+
+        public Money Calculate(OrderRecord order) => _rule(order);
+    }
+
     public class Program
     {
-        // Перегрузка методов: поиск по Id (строка) и по инвентарному номеру (int)
-        static BaseMachine? Find(List<BaseMachine> network, string id)
+        static Money TotalMoney(ReadOnlySpan<Money> amounts)
         {
-            return network.FirstOrDefault(m => m.Id == id);
+            Money sum = new Money(0);
+            foreach (var amount in amounts)
+            {
+                sum += amount;
+            }
+            return sum;
         }
 
-        static BaseMachine? Find(List<BaseMachine> network, int inventoryNumber)
+        // Замена обобщённой лямбды в C# — обобщённый метод
+        static void PrintContainer<T>(IEnumerable<T> items)
         {
-            return network.FirstOrDefault(m => m.InventoryNumber == inventoryNumber);
-        }
-
-        // Обобщённый метод с ограничением INumber<T> (.NET 7+)
-        static double Percent<T>(T part, T whole) where T : INumber<T>
-        {
-            if (whole == T.Zero)
-                throw new ArgumentException("Percent: whole == 0");
-            return 100.0 * double.CreateChecked(part) / double.CreateChecked(whole);
+            foreach (var item in items)
+            {
+                Console.Write($"{item} ");
+            }
+            Console.WriteLine();
         }
 
         public static void Main()
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-            Console.WriteLine("=== 1. Перегрузка методов Find ===");
-            var network = new List<BaseMachine>
-            {
-                new CoffeeMachine("CM-01", "Холл", "Arabica", inventoryNumber: 0),
-                new SnackMachine("SM-01", "1 этаж", 20, inventoryNumber: 1)
+            // ========================================================
+            // 1. КОНТЕЙНЕРЫ
+            // ========================================================
+            Console.WriteLine("=== 1. Контейнеры ===");
+
+            Money[] drinkPrices = {
+                Money.FromRubles(100),
+                Money.FromRubles(150),
+                Money.FromRubles(200)
             };
 
-            var byId = Find(network, "SM-01");
-            var byInv = Find(network, 0);
-            Console.WriteLine($"Найдено по id: {byId?.Id}");
-            Console.WriteLine($"Найдено по инв. номеру 0: {byInv?.Id}");
-
-            Console.WriteLine("\n=== 2. Money и перегрузка операторов ===");
-            var fine = Money.FromRubles(10);
-            var deposit = Money.FromRubles(250, 50);
-            Money total = fine * 12 + deposit;
-            total += Money.FromRubles(0, 99);
-            Console.WriteLine($"Итого штраф+залог: {total}");
-            Console.WriteLine($"fine < deposit: {fine < deposit}");
-            Console.WriteLine($"fine == 10 руб.: {fine == Money.FromRubles(10)}");
-
-            Console.WriteLine("\n=== 3. Сравнение объектов иерархии ===");
-            var cm1 = new CoffeeMachine("CM-01", "Холл");
-            var cm2 = new CoffeeMachine("CM-01", "Другой холл", "Robusta");
-            Console.WriteLine($"cm1 == cm2 (по Id): {cm1 == cm2}");
-
-            Console.WriteLine("\n=== 4. Вывод иерархии через ToString() ===");
-            foreach (var machine in network)
+            var network = new List<BaseMachine>
             {
-                Console.WriteLine(machine.ToString());
+                new CoffeeMachine("CM-01", "Холл", "Arabica", 1),
+                new TeaMachine("TM-01", "2 этаж", 2),
+                new SnackMachine("SM-01", "1 этаж", 20, 3)
+            };
+
+            var refillQueue = new LinkedList<string>(new[] { "CM-01", "TM-01", "SM-01" });
+
+            var debts = new SortedDictionary<string, Money>
+            {
+                { "Петров", Money.FromRubles(120) },
+                { "Иванов", Money.FromRubles(30) }
+            };
+            debts["Сидоров"] = debts.GetValueOrDefault("Сидоров") + Money.FromRubles(15);
+
+            Console.WriteLine($"Цена среднего напитка: {drinkPrices[1]}");
+            Console.WriteLine($"Сумма всех цен: {TotalMoney(drinkPrices)}");
+            Console.WriteLine($"Сумма первых двух цен: {TotalMoney(drinkPrices.AsSpan(0, 2))}");
+
+            Console.WriteLine("Долги:");
+            foreach (var kv in debts)
+            {
+                Console.WriteLine($"  {kv.Key}: {kv.Value}");
             }
 
-            Console.WriteLine("\n=== 5. Обобщённый метод Percent ===");
-            Console.WriteLine($"Percent(3, 12) = {Percent(3, 12)}%");
-            Console.WriteLine($"Percent(1.5, 6.0) = {Percent(1.5, 6.0)}%");
+            var node = refillQueue.Find("TM-01");
+            if (node != null) refillQueue.Remove(node);
+            Console.WriteLine($"Очередь дозаправки после удаления TM-01: {refillQueue.Count}");
 
-            Console.WriteLine("\n=== 6. Обобщённый класс Catalog ===");
-            var coffeeCatalog = new Catalog<CoffeeMachine>("Кофейные автоматы");
-            coffeeCatalog.Add(new CoffeeMachine("CM-02", "Буфет"));
-            coffeeCatalog.Add(new CoffeeMachine("CM-03", "Вестибюль"));
+            // ========================================================
+            // 2. LINQ
+            // ========================================================
+            Console.WriteLine("\n=== 2. LINQ ===");
 
-            Console.WriteLine($"В каталоге кофемашин: {coffeeCatalog.Count}, доступно: {coffeeCatalog.CountAvailable()}");
-            Console.WriteLine($"Описание coffeeCatalog[0]: {coffeeCatalog[0].Describe()}");
+            var sortedNetwork = network.OrderBy(m => m.Id).ToList();
+            var foundTea = network.FirstOrDefault(m => m.Id == "TM-01");
+            Console.WriteLine($"Найден автомат: {foundTea}");
 
-            var forLending = new Catalog<IPreparable>("Готовые к выдаче");
-            forLending.Add(new TeaMachine("TM-02", "3 этаж"));
-            forLending.TakeAll(coffeeCatalog);
-
-            Console.WriteLine($"После TakeAll: forLending = {forLending.Count}, coffeeCatalog = {coffeeCatalog.Count}");
-
-            for (int i = 0; i < forLending.Count; i++)
+            var orders = new List<OrderRecord>
             {
-                try
+                new("Иванов", "CM-01", 0, true),
+                new("Петров", "CM-01", 12, false),
+                new("Сидорова", "TM-01", 40, false),
+                new("Козлов", "SM-01", 2, false)
+            };
+
+            var maxOverdue = orders.MaxBy(o => o.OverdueDays);
+            var minOverdue = orders.MinBy(o => o.OverdueDays);
+            Console.WriteLine($"Макс. просрочка: {maxOverdue?.Customer} ({maxOverdue?.OverdueDays} дн.)");
+            Console.WriteLine($"Мин. просрочка: {minOverdue?.Customer} ({minOverdue?.OverdueDays} дн.)");
+
+            var overdueOrders = orders.Where(o => o.OverdueDays > 0 && !o.Completed).ToList();
+            Console.WriteLine($"Просроченных заказов: {overdueOrders.Count}");
+
+            var fines = orders.Select(o => Money.FromRubles(10) * o.OverdueDays).ToList();
+            Console.WriteLine($"Общая сумма штрафов: {TotalMoney(fines.ToArray())}");
+
+            Console.WriteLine($"Есть должник > 30 дней: {orders.Any(o => o.OverdueDays > 30)}");
+
+            var debtorNames = orders
+                .Where(o => o.OverdueDays > 10 && !o.Completed)
+                .Select(o => o.Customer)
+                .ToList();
+            Console.WriteLine($"Должники (>10 дней): {string.Join(", ", debtorNames)}");
+
+            orders.RemoveAll(o => o.Completed);
+            Console.WriteLine($"Заказов после удаления завершённых: {orders.Count}");
+
+            // ========================================================
+            // 3. Аналог std::variant
+            // ========================================================
+            Console.WriteLine("\n=== 3. Оплата (record + switch) ===");
+            var payments = new List<Payment>
+            {
+                new Cash(Money.FromRubles(120)),
+                new Card(Money.FromRubles(400), "4421"),
+                new Waiver("сотрудник")
+            };
+
+            foreach (var payment in payments)
+            {
+                string text = payment switch
                 {
-                    forLending[i].PrepareDrink("Latte");
-                }
-                catch (NoIngredientsException e)
-                {
-                    Console.WriteLine($"[Исключение] {e.Message}");
-                }
+                    Cash c => $"наличными {c.Amount}",
+                    Card c => $"картой *{c.LastDigits} {c.Amount}",
+                    Waiver w => $"списан: {w.Reason}",
+                    _ => "неизвестно"
+                };
+                Console.WriteLine(text);
             }
+
+            // ========================================================
+            // 4. Захват переменной
+            // ========================================================
+            Console.WriteLine("\n=== 4. Захват переменной (C#) ===");
+            int limit = 10;
+            Func<OrderRecord, bool> byRef = o => o.OverdueDays > limit;
+            limit = 30;
+            Console.WriteLine($"count по byRef после limit=30: {overdueOrders.Count(byRef)}");
+
+            int graceDays = 3;
+            int debtorsByThis = overdueOrders.Count(o => o.OverdueDays > graceDays);
+            Console.WriteLine($"Должников (льгота 3 дня): {debtorsByThis}");
+
+            // ========================================================
+            // 5. Func<> в поле
+            // ========================================================
+            Console.WriteLine("\n=== 5. Func<T,R> в поле ===");
+            var calculator = new FineCalculator(o => Money.FromRubles(10) * o.OverdueDays);
+            var sample = new OrderRecord("Петров", "CM-01", 12, false);
+            Console.WriteLine($"Обычный штраф за 12 дней: {calculator.Calculate(sample)}");
+
+            calculator.SetRule(o =>
+            {
+                var raw = Money.FromRubles(5) * o.OverdueDays;
+                return raw > Money.FromRubles(100) ? Money.FromRubles(100) : raw;
+            });
+            Console.WriteLine($"Студенческий штраф за 12 дней: {calculator.Calculate(sample)}");
+
+            // ========================================================
+            // 6. Обобщённый метод
+            // ========================================================
+            Console.WriteLine("\n=== 6. Обобщённый метод (замена generic lambda) ===");
+            PrintContainer(new[] { "CM-01", "TM-01", "SM-01" });
+            PrintContainer(drinkPrices);
         }
     }
 }
